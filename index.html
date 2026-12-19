@@ -326,7 +326,10 @@
     return r.frames[Math.max(0, Math.min(r.n - 1, i))];
   }
   function setTarget(clientX, clientY){
-    const b = me.getBoundingClientRect(), cx = b.left + b.width/2, cy = b.top + b.height*0.4;
+    const b = me.getBoundingClientRect();
+    // keep the reference point on screen, so up/down still work when the card is scrolled near an edge
+    const cx = Math.max(innerWidth*0.2, Math.min(innerWidth*0.8, b.left + b.width/2));
+    const cy = Math.max(innerHeight*0.25, Math.min(innerHeight*0.75, b.top + b.height*0.4));
     tx = Math.max(-1, Math.min(1, (clientX - cx) / Math.max(120, innerWidth * 0.38)));
     ty = Math.max(-1, Math.min(1, (clientY - cy) / Math.max(140, innerHeight * 0.32)));
     lastInput = performance.now();
