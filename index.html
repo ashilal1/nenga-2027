@@ -124,6 +124,11 @@
          opacity:0; pointer-events:none; transition:opacity .4s, transform .4s}
   .tomsg.show{opacity:1; transform:translate(-50%,0); pointer-events:auto}
   .tomsg .btn{margin:0; animation:bob 1.4s ease-in-out infinite}
+  #look{position:absolute; inset:0; width:100%; height:100%; opacity:0; transition:opacity .5s; pointer-events:none}
+  .me.looking #look{opacity:1}
+  .lookhint{position:absolute; left:50%; z-index:7; transform:translate(-50%,-8px); font-size:13px; font-weight:700; color:#fff;
+            background:rgba(158,34,32,.88); padding:6px 14px; border-radius:999px; white-space:nowrap; opacity:0; transition:opacity .5s, transform .5s; pointer-events:none}
+  .lookhint.show{opacity:1; transform:translate(-50%,0)}
   canvas#fx{position:fixed; inset:0; width:100%; height:100%; pointer-events:none; z-index:20}
 </style>
 </head>
@@ -138,8 +143,10 @@
     <video id="vid" playsinline preload="auto" poster="me.jpg">
       <source src="me.mp4" type="video/mp4">
     </video>
+    <canvas id="look" width="360" height="480"></canvas>
     <button class="sound" id="sound" aria-label="音のオン・オフ">🔊</button>
   </div>
+  <div class="lookhint" id="lookhint"></div>
 
   <img draggable="false" class="banner" id="banner" src="banner.webp" alt="謹賀新年">
   <img draggable="false" class="buddy sheep" id="sheep" src="sheep.webp" alt="">
@@ -264,6 +271,7 @@
   function open(){
     if (opened) return; opened = true;
     tapopen.style.display = 'none';
+    loadFrames();
     kusu.classList.add('open');
     document.body.classList.add('opened');
     document.body.classList.remove('locked');
@@ -288,13 +296,63 @@
   const sound = document.getElementById('sound');
   function syncSound(){ sound.textContent = vid.muted ? '🔇' : '🔊'; }
   sound.addEventListener('click', e => { e.stopPropagation(); vid.muted = !vid.muted; if (vid.paused) vid.play(); syncSound(); });
-  me.addEventListener('click', () => { vid.currentTime = 0; vid.play(); });
+  me.addEventListener('click', () => { if (looking && !me.dataset.tapToReplay) return; stopLook(); vid.currentTime = 0; vid.play(); });
   vid.addEventListener('error', () => { /* no video yet: show still */ });
   // fallback: if the video file is missing, show the photo instead
   vid.querySelector('source').addEventListener('error', () => {
     const img = new Image(); img.src = 'me.jpg'; img.alt = '羊になったAshilal';
     vid.replaceWith(img); sound.remove();
   });
+
+
+  /* ---- look-at-pointer mode (after the wave video ends) ---- */
+  const LOOK_N = 37, LOOK_C = 14;   // frame count, index of the frontal frame
+  const look = document.getElementById('look'), lctx = look.getContext('2d');
+  const lookhint = document.getElementById('lookhint');
+  const frames = [];
+  let framesReady = 0, looking = false, lookRaf = null, cur = 0, target = 0, lastInput = 0, hintShown = false;
+  function loadFrames(){
+    if (frames.length) return;
+    for (let i = 0; i < LOOK_N; i++){
+      const im = new Image(); im.onload = () => { framesReady++; }; im.src = 'look_' + String(i).padStart(2,'0') + '.jpg'; frames.push(im);
+    }
+  }
+  function frameFor(v){ // v: -1 (screen left) .. 0 .. 1 (screen right)
+    return v < 0 ? Math.round(LOOK_C + v * LOOK_C) : Math.round(LOOK_C + v * (LOOK_N - 1 - LOOK_C));
+  }
+  function setTargetFromX(clientX){
+    const r = me.getBoundingClientRect(), cx = r.left + r.width/2;
+    target = Math.max(-1, Math.min(1, (clientX - cx) / Math.max(120, innerWidth * 0.38)));
+    lastInput = performance.now();
+  }
+  function lookTick(){
+    if (performance.now() - lastInput > 2500) target = 0;      // idle: back to the camera
+    cur += (target - cur) * 0.12;
+    const im = frames[frameFor(cur)];
+    if (im && im.complete && im.naturalWidth) lctx.drawImage(im, 0, 0, look.width, look.height);
+    lookRaf = requestAnimationFrame(lookTick);
+  }
+  function startLook(){
+    if (!opened || looking || framesReady < LOOK_N * 0.8) return;
+    looking = true; cur = 0; target = 0; lastInput = 0;
+    me.classList.add('looking');
+    lookTick();
+    if (!hintShown){
+      hintShown = true;
+      lookhint.textContent = matchMedia('(hover: hover)').matches ? '🖱 カーソルを動かしてみて' : '👆 画面をさわってみて';
+      const r = me.getBoundingClientRect(), s0 = stage.getBoundingClientRect();
+      lookhint.style.top = (r.top - s0.top - 40) + 'px';
+      lookhint.classList.add('show'); later(() => lookhint.classList.remove('show'), 3500);
+    }
+  }
+  function stopLook(){
+    looking = false; me.classList.remove('looking'); lookhint.classList.remove('show');
+    if (lookRaf) cancelAnimationFrame(lookRaf); lookRaf = null;
+  }
+  addEventListener('pointermove', e => { if (looking) setTargetFromX(e.clientX); }, {passive:true});
+  addEventListener('pointerdown', e => { if (looking) setTargetFromX(e.clientX); }, {passive:true});
+  addEventListener('touchmove', e => { if (looking && e.touches[0]) setTargetFromX(e.touches[0].clientX); }, {passive:true});
+  vid.addEventListener('ended', startLook);
 
   /* ---- quiz ---- */
   const reveal = document.getElementById('reveal');
@@ -310,6 +368,7 @@
   document.getElementById('again').addEventListener('click', reset);
   function reset(){
     timers.forEach(clearTimeout); timers = [];
+    stopLook();
     window.getSelection && window.getSelection().removeAllRanges();
     startY = null; dy = 0;
     opened = false;
