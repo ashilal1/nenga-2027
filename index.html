@@ -181,6 +181,8 @@
 
 <script>
 (() => {
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  window.scrollTo(0, 0);
   const stage = document.getElementById('stage');
   const kusu = document.getElementById('kusu');
   const pull = document.getElementById('pull');
@@ -299,7 +301,25 @@
   });
 
   /* ---- again ---- */
-  document.getElementById('again').addEventListener('click', () => location.reload());
+  document.getElementById('again').addEventListener('click', reset);
+  function reset(){
+    opened = false;
+    vid.pause(); try { vid.currentTime = 0; } catch(e){}
+    tomsg.classList.remove('show');
+    msg.style.transition = 'none';
+    kusu.classList.remove('open');
+    document.body.classList.remove('opened');
+    window.scrollTo(0, 0);
+    document.body.classList.add('locked');
+    stage.style.minHeight = '';
+    tassel.style.transition = 'none'; cord.style.transition = 'none'; setPull(0);
+    hint.classList.remove('hide'); tapopen.style.display = '';
+    reveal.style.display = '';
+    document.getElementById('no').classList.remove('show','strike');
+    document.getElementById('yes').classList.remove('show');
+    parts = [];
+    requestAnimationFrame(() => { msg.style.transition = ''; layout(); });
+  }
 
   /* ---- confetti / petals ---- */
   const cv = document.getElementById('fx'), ctx = cv.getContext('2d');
