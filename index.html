@@ -28,6 +28,7 @@
   body.locked{overflow:hidden; touch-action:none}
 
   /* ---------- stage ---------- */
+  .stage{-webkit-user-select:none; user-select:none; -webkit-touch-callout:none}
   .stage{position:relative; width:100%; max-width:480px; margin:0 auto; min-height:100svh; overflow:hidden}
   .kado{position:absolute; bottom:-6px; width:34%; max-width:170px; pointer-events:none; z-index:1;
         filter:drop-shadow(0 6px 8px rgba(80,40,10,.18))}
@@ -130,8 +131,8 @@
 <canvas id="fx"></canvas>
 
 <div class="stage" id="stage">
-  <img class="kado l" src="kadomatsu_l.webp" alt="">
-  <img class="kado r" src="kadomatsu_r.webp" alt="">
+  <img draggable="false" class="kado l" src="kadomatsu_l.webp" alt="">
+  <img draggable="false" class="kado r" src="kadomatsu_r.webp" alt="">
 
   <div class="me" id="me">
     <video id="vid" playsinline preload="auto" poster="me.jpg">
@@ -140,20 +141,20 @@
     <button class="sound" id="sound" aria-label="音のオン・オフ">🔊</button>
   </div>
 
-  <img class="banner" id="banner" src="banner.webp" alt="謹賀新年">
-  <img class="buddy sheep" id="sheep" src="sheep.webp" alt="">
-  <img class="buddy mochi" id="mochi" src="mochi.webp" alt="">
+  <img draggable="false" class="banner" id="banner" src="banner.webp" alt="謹賀新年">
+  <img draggable="false" class="buddy sheep" id="sheep" src="sheep.webp" alt="">
+  <img draggable="false" class="buddy mochi" id="mochi" src="mochi.webp" alt="">
 
   <div class="kusu" id="kusu">
     <div class="swing">
-      <img src="k_top.webp" alt="">
+      <img draggable="false" src="k_top.webp" alt="">
       <div class="ball">
-        <img class="half l" src="k_left.webp" alt="">
-        <img class="half r" src="k_right.webp" alt="">
+        <img draggable="false" class="half l" src="k_left.webp" alt="">
+        <img draggable="false" class="half r" src="k_right.webp" alt="">
       </div>
       <div class="pull" id="pull" aria-label="くす玉のひも">
         <div class="cord" id="cord"></div>
-        <div class="tassel" id="tassel"><img src="k_tassel.webp" alt=""></div>
+        <div class="tassel" id="tassel"><img draggable="false" src="k_tassel.webp" alt=""></div>
       </div>
     </div>
   </div>
@@ -228,6 +229,7 @@
   }
   pull.addEventListener('pointerdown', e => {
     if (opened) return;
+    e.preventDefault(); window.getSelection && window.getSelection().removeAllRanges();
     startY = e.clientY; pull.setPointerCapture(e.pointerId);
     tassel.style.transition = 'none'; hint.classList.add('hide');
   });
@@ -251,10 +253,14 @@
     dy = 0;
   };
   pull.addEventListener('pointerup', release);
+  stage.addEventListener('dragstart', e => e.preventDefault());
+  pull.addEventListener('lostpointercapture', release);
   pull.addEventListener('pointercancel', release);
-  tapopen.addEventListener('click', () => { if (!opened) { setPull(110); setTimeout(open, 180); } });
+  tapopen.addEventListener('click', () => { if (!opened) { setPull(110); later(open, 180); } });
 
   /* ---- open! ---- */
+  let timers = [];
+  const later = (fn, ms) => timers.push(setTimeout(fn, ms));
   function open(){
     if (opened) return; opened = true;
     tapopen.style.display = 'none';
@@ -265,13 +271,13 @@
     const k = kusu.getBoundingClientRect();
     burst(k.left + k.width/2, k.top + k.width*0.9);
     vid.muted = false;
-    setTimeout(() => {
+    later(() => {
       vid.currentTime = 0;
       vid.play().catch(() => { vid.muted = true; vid.play().catch(()=>{}); syncSound(); });
       syncSound();
     }, 600);
-    setTimeout(() => burst(innerWidth/2, innerHeight*0.25, 90), 1900);
-    setTimeout(() => { if (!msgSeen()) tomsg.classList.add('show'); }, 4200);
+    later(() => burst(innerWidth/2, innerHeight*0.25, 90), 1900);
+    later(() => { if (!msgSeen()) tomsg.classList.add('show'); }, 4200);
   }
   const tomsg = document.getElementById('tomsg'), msg = document.getElementById('msg');
   const msgSeen = () => msg.getBoundingClientRect().top < innerHeight * 0.75;
@@ -296,13 +302,16 @@
     reveal.style.display = 'none';
     const no = document.getElementById('no'), yes = document.getElementById('yes');
     no.classList.add('show');
-    setTimeout(() => no.classList.add('strike'), 1100);
-    setTimeout(() => { yes.classList.add('show'); const r = yes.getBoundingClientRect(); burst(r.left + r.width/2, r.top, 60); }, 1500);
+    later(() => no.classList.add('strike'), 1100);
+    later(() => { yes.classList.add('show'); const r = yes.getBoundingClientRect(); burst(r.left + r.width/2, r.top, 60); }, 1500);
   });
 
   /* ---- again ---- */
   document.getElementById('again').addEventListener('click', reset);
   function reset(){
+    timers.forEach(clearTimeout); timers = [];
+    window.getSelection && window.getSelection().removeAllRanges();
+    startY = null; dy = 0;
     opened = false;
     vid.pause(); try { vid.currentTime = 0; } catch(e){}
     tomsg.classList.remove('show');
@@ -318,7 +327,8 @@
     document.getElementById('no').classList.remove('show','strike');
     document.getElementById('yes').classList.remove('show');
     parts = [];
-    requestAnimationFrame(() => { msg.style.transition = ''; layout(); });
+    void pull.offsetHeight;
+    requestAnimationFrame(() => { msg.style.transition = ''; tassel.style.transition = ''; cord.style.transition = ''; layout(); });
   }
 
   /* ---- confetti / petals ---- */
